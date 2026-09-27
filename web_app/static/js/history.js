@@ -674,25 +674,28 @@ function renderHistory() {
     const trainNS = (h.n_train_nonspam > 0) ? h.n_train_nonspam : 'all';
     const trainSp = (h.n_train_spam > 0) ? h.n_train_spam : 'all';
     const isPinned = !!h.is_pinned;
-    const nameAttr = h.label_name ? ` data-label="${h.label_name.replace(/"/g, '&quot;')}"` : '';
+    // SECURITY (audit 27 Sep): label_name di-escape penuh (sebelumnya hanya kutip ganda).
+    const nameAttr = h.label_name ? ` data-label="${escapeHtml(h.label_name)}"` : '';
     const nameStyle = h.label_name ? ' style="white-space:nowrap;cursor:default;text-decoration:underline dotted var(--primary);"' : ' style="white-space:nowrap;"';
-    return `<tr class="${isPinned ? 'pinned-row' : ''}" style="${isPinned ? 'background:#fffbeb;' : ''}${_selectMode ? 'cursor:pointer;' : ''}" onclick="toggleRowSelection(event, '${h.job_id}')">
+    // SECURITY (audit 27 Sep): job_id di-escape sebelum masuk atribut onclick/data-*.
+    const safeJobId = escapeHtml(h.job_id);
+    return `<tr class="${isPinned ? 'pinned-row' : ''}" style="${isPinned ? 'background:#fffbeb;' : ''}${_selectMode ? 'cursor:pointer;' : ''}" onclick="toggleRowSelection(event, '${safeJobId}')">
       <td class="select-col" style="display:${_selectMode ? 'table-cell' : 'none'};">
-        <input type="checkbox" class="hist-check" data-jobid="${h.job_id}"
+        <input type="checkbox" class="hist-check" data-jobid="${safeJobId}"
                onchange="updateDeleteBtn()"
                style="accent-color:var(--primary);cursor:pointer;">
       </td>
       <td>${h._no}</td>
       <td style="white-space:nowrap;text-align:center;">
-        <button onclick="togglePin('${h.job_id}')"
+        <button onclick="togglePin('${safeJobId}')"
                 class="${isPinned ? 'pin-star-filled' : 'pin-star-empty'}"
                 style="background:none;border:none;cursor:pointer;font-size:15px;padding:0 2px;vertical-align:middle;"
                 title="${isPinned ? 'Hapus pin' : 'Pin eksperimen ini'}">${isPinned ? '&#9733;' : '&#9734;'}</button>
       </td>
-      <td${nameAttr}${nameStyle}>${h.timestamp}</td>
+      <td${nameAttr}${nameStyle}>${escapeHtml(h.timestamp)}</td>
       <td>
         <span style="text-transform:uppercase;font-size:13px;font-weight:700;
-          color:${h.preset === 'full' ? 'var(--warning)' : 'var(--success)'};">${h.preset}</span>
+          color:${h.preset === 'full' ? 'var(--warning)' : 'var(--success)'};">${escapeHtml(h.preset || '')}</span>
         <br>
         <span style="font-size:12px;background:var(--gray-700);color:#fff;padding:2px 4px;border-radius:4px;white-space:nowrap;display:inline-block;margin-top:2px;">
           ${h.custom_train ? 'Train+Test' : 'Hanya Test'}

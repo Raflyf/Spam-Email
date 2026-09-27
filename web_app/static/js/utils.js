@@ -6,7 +6,10 @@ window.dsStats = { trainNS: 0, trainSp: 0, testNS: 0, testSp: 0 };
 // ═══════════════════════════════════════════
 
 function escapeHtml(unsafe) {
-  if (!unsafe) return '';
+  // SECURITY (audit 27 Sep): hanya null/undefined yang dikembalikan kosong.
+  // Versi lama `if (!unsafe) return ''` juga mengubah angka 0 dan string "0"
+  // menjadi kosong — bug tersembunyi (mis. nilai numerik 0 hilang dari tabel).
+  if (unsafe === null || unsafe === undefined) return '';
   return String(unsafe)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

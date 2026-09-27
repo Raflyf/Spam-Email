@@ -141,7 +141,19 @@ const SPAM_KEYWORDS = [
   'action-packed', 'tickets', 'bonuses', 'collaboration', 'secure', 'premium', 'worth', 'celebrate'
 ];
 function highlightSpamWords(text) {
-  const escaped = text.replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/\n/g, '<br>');
+  // SECURITY (audit 27 Sep) — BUG KRITIS DIPERBAIKI:
+  // Versi lama: text.replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>')
+  //   -> replacement-nya SAMA dengan pattern (entitas HTML hilang saat ditulis),
+  //      jadi TIDAK ada escaping sama sekali. Teks email user (mis.
+  //      `<img src=x onerror=alert(1)>`) langsung dieksekusi sebagai HTML.
+  // Versi baru: escape urutan benar (& dulu, baru < > " ') lalu newline -> <br>.
+  const escaped = String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/\n/g, '<br>');
   const pattern = new RegExp('\\b(' + SPAM_KEYWORDS.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b', 'gi');
   return escaped.replace(pattern, '<mark class="highlight-spam">$1</mark>');
 }
@@ -340,7 +352,13 @@ function renderBatchResults() {
   });
 
   const rows = sorted.map((d) => {
-    const preview = d.email.substring(0, 100) + (d.email.length > 100 ? '...' : '');
+    // SECURITY (audit 27 Sep): teks email user di-escape sebelum masuk innerHTML.
+    // Tanpa ini, email berisi markup (mis. `<img src=x onerror=...>`) dieksekusi
+    // sebagai HTML/JS di browser (reflected XSS via Mode Batch).
+    const rawPreview = d.email.substring(0, 100) + (d.email.length > 100 ? '...' : '');
+    const preview = (typeof escapeHtml === 'function')
+      ? escapeHtml(rawPreview)
+      : String(rawPreview).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const hasError = d._error;
     return `<tr>
       <td style="text-align:center;font-weight:700;color:var(--gray-400);width:80px;">${d._num}</td>
