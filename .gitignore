@@ -1,0 +1,62 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*.class
+
+# Virtual Environments
+.venv/
+env/
+venv/
+
+# Datasets and Documents
+# [AUDIT FIX 27 Sep] Pengecualian CSV DIHAPUS.
+#
+# ALASAN: data_test_berlabel_awal.csv berisi EMAIL PRIBADI (nama lengkap, kota
+# domisili, notifikasi akun) dan repo ini PUBLIC -> data pribadi terbuka sejak
+# 2 Agustus 2026 (~8 minggu). Dataset penelitian harus TIDAK pernah masuk repo
+# publik. Jalankan aplikasi dengan menaruh CSV di folder data/ secara manual,
+# atau publikasikan versi yang SUDAH DIANONIMISASI.
+*.csv
+*.xlsx
+*.pdf
+# [AUDIT FIX 27 Sep] Draft skripsi & template jurnal = dokumen pribadi berisi NIM,
+# email, telepon. Remote TIDAK memuatnya -> jangan pernah di-commit ke repo publik.
+*.docx
+*.tex
+
+# IDEs
+.vscode/
+
+# Agent/Graphify outputs
+graphify-out/
+.agents/
+
+# Logs and temp files
+*.log
+temp/
+tmp/
+ngrok.exe
+
+
+
+
+# Ignore Smart Environment folder
+.smart-env
+
+# File status dinamis (dibuat otomatis oleh server, tidak perlu dilacak Git)
+web_app/last_csvresult.json
+web_app/experiment_history.json
+
+# Abaikan submodule/folder plagiarism_checker dari repo skripsi utama
+plagiarism_checker/
+
+# Kredensial rahasia
+.env
+
+# Custom AI files and Uploads
+uploads/
+CLAUDE.md
+skills-lock.json
+ngrok.exe
+tools/scripts/ngrok.exe
+scratch/

@@ -1,0 +1,16 @@
+flask>=3.0.0
+# [AUDIT FIX 27 Sep] flask-compress & flask-limiter WAJIB ada: app.py mengimpornya
+# di baris 23 & 36. Tanpa keduanya, Jalankan_Aplikasi.bat akan crash saat
+# "pip install -r requirements.txt" lalu "python app.py" -> ModuleNotFoundError.
+flask-compress>=1.15.0
+flask-limiter>=3.5.0
+werkzeug>=3.0.0
+scikit-learn>=1.5.0
+xgboost>=2.0.0
+scipy>=1.14.0
+pandas>=2.2.0
+numpy>=1.26.0
+joblib>=1.4.0
+waitress>=3.0.0
+markitdown==0.1.6
+sentence-transformers>=2.7.0
