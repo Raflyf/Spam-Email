@@ -870,3 +870,28 @@ Code_Spam_Email/
 | 3 | **Auto-Cleanup Job Lama** | `app.py` | Menambahkan pembersih folder otomatis yang aktif saat server dinyalakan. Folder *job* yang usianya lebih dari 2 hari akan dihapus, **kecuali** *job* yang paling baru dipertahankan untuk keperluan demo sidang, mencegah *disk space leak*. |
 | 4 | **Pembersihan Regex Startup** | `app.py` | Menghapus Regex lambat (`re.sub` untuk `NaN`) pada fungsi pemuat riwayat dan recovery *zombie job*, memangkas waktu *startup* secara signifikan. |
 | 5 | **Penghapusan Hardcode Pemisah** | `model_pipeline.py` | Mengganti `sep=';'` statis dengan pembacaan dinamis untuk data uji default agar kompatibilitasnya lebih tinggi terhadap berbagai format file mentah. |
+
+
+## Audit & Perbaikan 14 Desember 2026
+
+Perubahan ini berasal dari audit penuh + uji langsung terhadap artefak model.
+Angka skripsi tidak diubah; perbaikan menyentuh konsistensi pipeline dan keamanan.
+
+| # | Area | Lokasi | Perubahan |
+|---|---|---|---|
+| 1 | Paritas threshold | `web_app/_shared.py` | `find_best_threshold` menerima rentang eksplisit. Ditambah `THRESHOLD_RANGE_M1=(0.10,0.95)` dan `THRESHOLD_RANGE_M2=(0.15,0.85)` sesuai script skripsi. Sebelumnya Metode 2 memakai 0.10-0.95. |
+| 2 | Paritas Metode 2 | `web_app/evaluator.py`, `model_pipeline.py` | Threshold NB/XGB Metode 2 memakai rentang 0.15-0.85; Metode 1 tetap 0.10-0.95. |
+| 3 | Transparansi konfigurasi | `evaluator.py` | Hasil JSON kini memuat blok `config` (rentang threshold, max_bin, device, jumlah fitur, alpha, val F1) dan `n_train_source`, `n_train` total. |
+| 4 | Deteksi kebocoran | `evaluator.py`, `run_eval_worker.py` | Menghitung dan melaporkan baris test yang teksnya identik dengan data adaptasi, plus jumlah duplikat teks pada CSV test. |
+| 5 | Validasi label | `evaluator.py` | Label numerik selain 0/1 kini ditolak dengan pesan jelas (sebelumnya dipetakan min-max secara senyap). |
+| 6 | Baris CSV rusak | `run_eval_worker.py`, `model_pipeline.py` | `on_bad_lines` melaporkan jumlah baris yang dibuang, tidak lagi senyap. |
+| 7 | Metrik per kelas | `evaluator.py` | Perhitungan memakai `precision_recall_fscore_support(labels=..., average=None)` yang eksplisit. |
+| 8 | Keamanan binding | `app.py` | Default bind `127.0.0.1`; membuka jaringan harus lewat `SPAM_APP_HOST=0.0.0.0`. Ngrok kini opt-in (`SPAM_ENABLE_NGROK=1`). |
+| 9 | Header keamanan | `app.py` | Ditambah Content-Security-Policy dan Referrer-Policy; `X-XSS-Protection` yang deprecated dihapus. |
+| 10 | Kebocoran error | `app.py` | `/predict` dan `/predict_job` tidak lagi mengembalikan pesan exception/traceback mentah ke klien. |
+| 11 | Satu job GPU | `app.py` | Semaphore single-flight: evaluasi kedua ditolak 429 sampai job pertama selesai, mencegah rebutan VRAM dan fallback senyap. |
+| 12 | Deadlock stderr | `app.py` | `stderr` worker diarahkan ke `DEVNULL` (sebelumnya PIPE tanpa pembaca). |
+| 13 | Heartbeat | `app.py` | Timeout job dari 10 detik menjadi `JOB_HEARTBEAT_TIMEOUT` (default 180 detik). |
+| 14 | Validasi parameter | `app.py` | `adapt_frac`, `adapt_weight`, `preset`, dan jumlah sampel divalidasi sebelum job dibuat. |
+| 15 | XSS toast | `static/js/history.js` | `toast.innerHTML` diganti `textContent`; pemanggil `showToast` diperbaiki urutan argumennya. |
+| 16 | Dependensi | `web_app/requirements.txt` | Versi dikunci persis; `sentence-transformers` dan `markitdown` dihapus karena tidak diimpor kode mana pun. |

@@ -126,13 +126,23 @@ def extra_features_m2(raw_text: str) -> list:
     return feats
 
 
-def find_best_threshold(proba, y_true):
+# Rentang pencarian threshold per metode, disamakan dengan script skripsi:
+#   NB_XGB_PURE.py:265            -> 0.10 .. 0.95
+#   NB_XGB_MIX_IMPROVED.py:236    -> 0.15 .. 0.85
+# Sebelum audit ini, _shared memakai 0.10-0.95 untuk kedua metode sehingga
+# Metode 2 di web tidak identik dengan angka skripsi (laten selama optimum
+# validasi masih di dalam [0.15, 0.85], aktif begitu keluar).
+THRESHOLD_RANGE_M1 = (0.10, 0.95)
+THRESHOLD_RANGE_M2 = (0.15, 0.85)
+
+
+def find_best_threshold(proba, y_true, lo: float = 0.10, hi: float = 0.95,
+                        step: float = 0.01):
     """Pencarian dynamic threshold tuning untuk optimalisasi F1-Score berbobot."""
-    best_thresh, best_score = 0.5, 0.0
-    # Evaluasi iteratif batas probabilitas dari 0.10 hingga 0.95
-    for t in np.arange(0.10, 0.95, 0.01):
+    best_thresh, best_score = 0.5, -1.0
+    for t in np.arange(lo, hi, step):
         pred  = (proba >= t).astype(int)
         score = f1_score(y_true, pred, average='weighted', zero_division=0)
         if score > best_score:
-            best_score, best_thresh = score, t
+            best_score, best_thresh = score, float(t)
     return float(best_thresh), float(best_score)

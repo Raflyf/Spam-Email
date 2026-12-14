@@ -551,8 +551,8 @@
     display:none;white-space:nowrap;box-shadow:0 4px 16px rgba(0,0,0,0.4);
     border:1px solid rgba(255,255,255,0.1);"></div>
   
-  <script src="https://unpkg.com/lucide@latest" defer></script>
-  <script src="https://unpkg.com/lenis@1.1.5/dist/lenis.min.js" defer></script>
+  <script src="{{ url_for('static', filename='vendor/lucide.min.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='vendor/lenis.min.js') }}" defer></script>
 
   <script src="{{ url_for('static', filename='js/utils.js') }}?v=14" defer></script>
   <script src="{{ url_for('static', filename='js/mode_text.js') }}?v=14" defer></script>

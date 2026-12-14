@@ -50,6 +50,12 @@ web_app/experiment_history.json
 # Abaikan submodule/folder plagiarism_checker dari repo skripsi utama
 plagiarism_checker/
 
+# PENGECUALIAN: hasil evaluasi agregat (tanpa teks email) HARUS ter-versi
+# karena ia bukti angka skripsi. Data mentah di data/ tetap diabaikan.
+!eval_results/*.csv
+!eval_results/v2/*.csv
+!eval_results/v2/*.json
+
 # Kredensial rahasia
 .env
 
@@ -60,3 +66,8 @@ skills-lock.json
 ngrok.exe
 tools/scripts/ngrok.exe
 scratch/
+
+# Teks hasil ekstraksi PDF skripsi (memuat data pribadi) + log eksperimen lokal
+docs/_skripsi_extracted.txt
+eval_results/*.log
+eval_results/v2/*.log

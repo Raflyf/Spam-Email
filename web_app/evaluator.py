@@ -15,7 +15,7 @@ from sklearn.naive_bayes import ComplementNB
 from sklearn.feature_selection import SelectKBest, chi2
 from sklearn.metrics import (
     accuracy_score, precision_score, recall_score,
-    f1_score, confusion_matrix
+    f1_score, confusion_matrix, precision_recall_fscore_support
 )
 from sklearn.model_selection import train_test_split
 from scipy.sparse import hstack, csr_matrix
@@ -23,8 +23,9 @@ from xgboost import XGBClassifier
 
 
 from _shared import (
-    SPAM_KW_M1, SPAM_KW_M2, UI_SPAM_KW, HAM_PLATFORMS, preprocess, 
-    extra_features_m1, extra_features_m2, find_best_threshold
+    SPAM_KW_M1, SPAM_KW_M2, UI_SPAM_KW, HAM_PLATFORMS, preprocess,
+    extra_features_m1, extra_features_m2, find_best_threshold,
+    THRESHOLD_RANGE_M1, THRESHOLD_RANGE_M2,
 )
 
 
@@ -82,13 +83,10 @@ def _metrics_dict(y_true, y_pred, threshold: float, model_name: str) -> dict:
     rec  = float(recall_score(y_true, y_pred, average='weighted', zero_division=0))
     f1   = float(f1_score(y_true, y_pred, average='weighted', zero_division=0))
 
-    prec0 = float(precision_score(y_true, y_pred, labels=[0], average='micro', zero_division=0))
-    rec0  = float(recall_score(y_true, y_pred, labels=[0], average='micro', zero_division=0))
-    f10   = float(f1_score(y_true, y_pred, labels=[0], average='micro', zero_division=0))
-
-    prec1 = float(precision_score(y_true, y_pred, labels=[1], average='micro', zero_division=0))
-    rec1  = float(recall_score(y_true, y_pred, labels=[1], average='micro', zero_division=0))
-    f11   = float(f1_score(y_true, y_pred, labels=[1], average='micro', zero_division=0))
+    prec0, rec0, f10, _ = precision_recall_fscore_support(
+        y_true, y_pred, labels=[0], average=None, zero_division=0)
+    prec1, rec1, f11, _ = precision_recall_fscore_support(
+        y_true, y_pred, labels=[1], average=None, zero_division=0)
 
     return {
         'model'      : model_name,
@@ -99,8 +97,8 @@ def _metrics_dict(y_true, y_pred, threshold: float, model_name: str) -> dict:
         'f1'         : round(f1   * 100, 2),
         'cm'         : {'tn': tn, 'fp': fp, 'fn': fn, 'tp': tp},
         'per_class'  : {
-            'non_spam': {'precision': round(prec0*100,2), 'recall': round(rec0*100,2), 'f1': round(f10*100,2)},
-            'spam'    : {'precision': round(prec1*100,2), 'recall': round(rec1*100,2), 'f1': round(f11*100,2)},
+            'non_spam': {'precision': round(float(prec0[0])*100,2), 'recall': round(float(rec0[0])*100,2), 'f1': round(float(f10[0])*100,2)},
+            'spam'    : {'precision': round(float(prec1[0])*100,2), 'recall': round(float(rec1[0])*100,2), 'f1': round(float(f11[0])*100,2)},
         },
     }
 
@@ -199,9 +197,10 @@ def normalize_labels(series: pd.Series) -> pd.Series:
         unique = set(s.dropna().unique())
         if unique <= {0, 1}:
             return s.astype(int)
-        # Kalau ada nilai lain, coba mapping min=0 max=1
-        mn, mx = s.min(), s.max()
-        return ((s - mn) / (mx - mn)).round().astype(int)
+        raise ValueError(
+            f"Label numerik harus 0/1, ditemukan {sorted(unique)[:8]}. "
+            f"Petakan label secara eksplisit sebelum evaluasi."
+        )
 
     # String → lowercase → mapping
     s = s.astype(str).str.strip().str.lower()
@@ -301,7 +300,8 @@ def run_metode1(df_train_kaggle: pd.DataFrame,
     nb_model.fit(X_tr_nb_sel, y_tr, sample_weight=nb_sw)
 
     nb_val_proba = nb_model.predict_proba(X_val_nb_sel)[:, 1]
-    thresh_nb, _ = find_best_threshold(nb_val_proba, y_val)
+    thresh_nb, f1_nb_val = find_best_threshold(
+        nb_val_proba, y_val, *THRESHOLD_RANGE_M1)
 
     nb_proba_test = nb_model.predict_proba(X_test_nb_sel)[:, 1]
     nb_pred       = (nb_proba_test >= thresh_nb).astype(int)
@@ -350,7 +350,8 @@ def run_metode1(df_train_kaggle: pd.DataFrame,
         xgb_model.fit(X_tr, y_tr, eval_set=[(X_val, y_val)], verbose=False)
 
     xgb_val_proba = xgb_model.predict_proba(X_val)[:, 1]
-    thresh_xgb, _ = find_best_threshold(xgb_val_proba, y_val)
+    thresh_xgb, f1_xgb_val = find_best_threshold(
+        xgb_val_proba, y_val, *THRESHOLD_RANGE_M1)
 
     xgb_proba_test = xgb_model.predict_proba(X_test_full)[:, 1]
     xgb_pred       = (xgb_proba_test >= thresh_xgb).astype(int)
@@ -375,6 +376,24 @@ def run_metode1(df_train_kaggle: pd.DataFrame,
         'n_test' : int(len(y_test)),
         'gpu'    : USE_GPU,
         'preset' : preset,
+        'config' : {
+            'threshold_range': list(THRESHOLD_RANGE_M1),
+            'threshold_source': 'validation (domain sumber)',
+            'max_bin': auto_max_bin_m1,
+            'deterministic_histogram': auto_max_bin_m1 == 256,
+            'device': XGB_DEVICE,
+            'n_estimators': 2000 if preset == 'full' else cfg['xgb_n_estimators'],
+            'learning_rate': 0.03 if preset == 'full' else cfg['xgb_learning_rate'],
+            'max_depth': 7 if preset == 'full' else cfg['xgb_max_depth'],
+            'tfidf_word_features': cfg['tfidf_word_features'],
+            'tfidf_char_features': 10000 if preset == 'full' else cfg['tfidf_char_features'],
+            'char_min_df': 2,
+            'nb_alpha': 0.05,
+            'nb_k': cfg['nb_k'],
+            'val_source': 'source',
+            'val_f1_nb': round(float(f1_nb_val) * 100, 2),
+            'val_f1_xgb': round(float(f1_xgb_val) * 100, 2),
+        },
         'naive_bayes': _metrics_dict(y_test, nb_pred,  thresh_nb,  'Complement Naive Bayes'),
         'xgboost'    : _metrics_dict(y_test, xgb_pred, thresh_xgb, 'XGBoost'),
         'top20_chi2' : top20_features,
@@ -430,6 +449,14 @@ def run_metode2(df_train_kaggle: pd.DataFrame,
     )
     df_adapt      = df_adapt.reset_index(drop=True)
     df_test_final = df_test_final.reset_index(drop=True)
+
+    # Deteksi kebocoran: baris test yang teksnya juga ada di data adaptasi.
+    _norm = lambda s: s.fillna('').astype(str).str.strip().str.lower()
+    _adapt_texts = set(_norm(df_adapt['Text']))
+    leak_rows = int(_norm(df_test_final['Text']).isin(_adapt_texts).sum())
+    if leak_rows:
+        cb(f'[!] {leak_rows} baris test identik dengan data adaptasi '
+           f'(kebocoran); akurasi akan terlalu optimistis.')
 
     df_combined = pd.concat(
         [df_train_kaggle[['Text','Label']], df_adapt[['Text','Label']]], ignore_index=True
@@ -490,7 +517,8 @@ def run_metode2(df_train_kaggle: pd.DataFrame,
     nb_model.fit(X_tr_nb, y_tr, sample_weight=sw_tr)
 
     nb_val_proba = nb_model.predict_proba(X_val_nb)[:, 1]
-    thresh_nb, _ = find_best_threshold(nb_val_proba, y_val)
+    thresh_nb, f1_nb_val = find_best_threshold(
+        nb_val_proba, y_val, *THRESHOLD_RANGE_M2)
 
     nb_proba_test = nb_model.predict_proba(X_test_nb)[:, 1]
     nb_pred       = (nb_proba_test >= thresh_nb).astype(int)
@@ -542,7 +570,8 @@ def run_metode2(df_train_kaggle: pd.DataFrame,
                       eval_set=[(X_val, y_val)], verbose=False)
 
     xgb_val_proba = xgb_model.predict_proba(X_val)[:, 1]
-    thresh_xgb, _ = find_best_threshold(xgb_val_proba, y_val)
+    thresh_xgb, f1_xgb_val = find_best_threshold(
+        xgb_val_proba, y_val, *THRESHOLD_RANGE_M2)
 
     xgb_proba_test = xgb_model.predict_proba(X_test_full)[:, 1]
     xgb_pred       = (xgb_proba_test >= thresh_xgb).astype(int)
@@ -561,13 +590,33 @@ def run_metode2(df_train_kaggle: pd.DataFrame,
 
     return {
         'metode'      : f'Metode 2 — Domain Adaptation {int(adapt_frac*100)}%',
-        'n_train'     : int(len(df_train_kaggle)),
+        'n_train'     : int(len(df_combined)),
+        'n_train_source': int(len(df_train_kaggle)),
         'n_adapt'     : int(len(df_adapt)),
         'n_test'      : int(len(y_test)),
         'adapt_frac'  : adapt_frac,
         'adapt_weight': adapt_weight,
         'gpu'         : USE_GPU,
         'preset'      : preset,
+        'leakage_test_rows_in_adapt': leak_rows,
+        'config'      : {
+            'threshold_range': list(THRESHOLD_RANGE_M2),
+            'threshold_source': 'validation (campuran, dominan sumber)',
+            'max_bin': auto_max_bin_m2,
+            'deterministic_histogram': auto_max_bin_m2 == 256,
+            'device': XGB_DEVICE,
+            'n_estimators': cfg['xgb_n_estimators'],
+            'learning_rate': cfg['xgb_learning_rate'],
+            'max_depth': cfg['xgb_max_depth'],
+            'tfidf_word_features': cfg['tfidf_word_features'],
+            'tfidf_char_features': cfg['tfidf_char_features'],
+            'char_min_df': 3,
+            'nb_alpha': 0.1,
+            'nb_k': cfg['nb_k'],
+            'val_source': 'combined',
+            'val_f1_nb': round(float(f1_nb_val) * 100, 2),
+            'val_f1_xgb': round(float(f1_xgb_val) * 100, 2),
+        },
         'naive_bayes' : _metrics_dict(y_test, nb_pred,  thresh_nb,  'Complement Naive Bayes'),
         'xgboost'     : _metrics_dict(y_test, xgb_pred, thresh_xgb, 'XGBoost'),
         'top20_chi2'  : top20_features,

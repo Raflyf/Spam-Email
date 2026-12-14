@@ -35,7 +35,8 @@ THRESHOLD_PATH      = os.path.join(MODEL_DIR, 'thresholds.joblib')
 
 from _shared import (
     SPAM_KW_M2, UI_SPAM_KW, HAM_PLATFORMS,
-    preprocess, extra_features_m2, find_best_threshold
+    preprocess, extra_features_m2, find_best_threshold,
+    THRESHOLD_RANGE_M1, THRESHOLD_RANGE_M2,
 )
 
 def check_gpu():
@@ -117,6 +118,19 @@ class SpamPipeline:
         joblib.dump({'nb': self.best_thresh_nb, 'xgb': self.best_thresh_xgb}, THRESHOLD_PATH)
         print(f"  [[OK]] Model disimpan di: {MODEL_DIR}")
 
+    def _read_csv(self, path):
+        """Baca CSV + laporkan baris yang dibuang (bukan skip senyap)."""
+        skipped = {'n': 0}
+
+        def _bad(_line):
+            skipped['n'] += 1
+            return None
+
+        df = pd.read_csv(path, sep=None, engine='python', on_bad_lines=_bad)
+        if skipped['n']:
+            print(f"       [!] {skipped['n']} baris tidak valid dibuang dari {os.path.basename(path)}")
+        return df
+
     def _train(self):
         """Latih model - pipeline identik dengan NB_XGB_MIX_IMPROVED.py"""
         USE_GPU    = check_gpu()
@@ -132,11 +146,11 @@ class SpamPipeline:
         if not os.path.exists(test_csv):
             raise FileNotFoundError(f"File tidak ditemukan: {test_csv}")
 
-        df_train = pd.read_csv(train_csv, sep=None, engine='python', on_bad_lines='skip')
+        df_train = self._read_csv(train_csv)
         df_train = df_train.rename(columns={'spam': 'Spam/Ham', 'text': 'Text'})
         df_train = df_train.dropna(subset=['Text', 'Spam/Ham'])
 
-        df_test_raw = pd.read_csv(test_csv, sep=None, engine='python', on_bad_lines='skip')
+        df_test_raw = self._read_csv(test_csv)
         if 'Label' in df_test_raw.columns:
             df_test_raw = df_test_raw.rename(columns={'Label': 'Spam/Ham'})
         df_test_raw['Text'] = df_test_raw['Text'].fillna('')
@@ -212,7 +226,8 @@ class SpamPipeline:
         self.nb_model.fit(X_tr_nb, y_tr, sample_weight=sw_tr)
 
         nb_val_proba          = self.nb_model.predict_proba(X_val_nb)[:, 1]
-        self.best_thresh_nb, f1_nb = find_best_threshold(nb_val_proba, y_val)
+        self.best_thresh_nb, f1_nb = find_best_threshold(
+            nb_val_proba, y_val, *THRESHOLD_RANGE_M2)
         print(f"       [NB]  threshold={self.best_thresh_nb:.2f}, val_f1={f1_nb*100:.1f}%")
 
         # XGBoost
@@ -242,7 +257,8 @@ class SpamPipeline:
         )
 
         xgb_val_proba          = self.xgb_model.predict_proba(X_val_full)[:, 1]
-        self.best_thresh_xgb, f1_xgb = find_best_threshold(xgb_val_proba, y_val)
+        self.best_thresh_xgb, f1_xgb = find_best_threshold(
+            xgb_val_proba, y_val, *THRESHOLD_RANGE_M2)
         print(f"       [XGB] threshold={self.best_thresh_xgb:.2f}, val_f1={f1_xgb*100:.1f}%")
 
     def predict(self, email_text: str) -> dict:

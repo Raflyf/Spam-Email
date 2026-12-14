@@ -1,0 +1,8 @@
+{
+  "psi_text_length": 0.0592,
+  "vocab_source": 27119,
+  "vocab_target": 17025,
+  "vocab_overlap": 8511,
+  "vocab_jaccard": 0.2389,
+  "target_oov_rate_docs": 0.9938
+}

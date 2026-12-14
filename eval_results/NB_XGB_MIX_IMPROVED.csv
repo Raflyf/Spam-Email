@@ -1,0 +1,3 @@
+Algoritma,Akurasi Total (%),Presisi Weighted (%),Recall Weighted (%),F1-Score Weighted (%),TN (Aktual Non-Spam - Prediksi Non-Spam),FP (Aktual Non-Spam - Prediksi Spam),FN (Aktual Spam - Prediksi Non-Spam),TP (Aktual Spam - Prediksi Spam),Presisi Non-Spam (%),Recall Non-Spam (%),F1-Score Non-Spam (%),Presisi Spam (%),Recall Spam (%),F1-Score Spam (%)
+Naive Bayes (Threshold 0.51),77.00%,81.40%,77.00%,76.17%,204,146,15,335,93.15%,58.29%,71.70%,69.65%,95.71%,80.63%
+XGBoost (Threshold 0.64),93.00%,93.08%,93.00%,93.00%,333,17,32,318,91.23%,95.14%,93.15%,94.93%,90.86%,92.85%

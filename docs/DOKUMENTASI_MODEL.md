@@ -23,29 +23,62 @@ Skripsi membandingkan **2 metode** klasifikasi spam email menggunakan **Naive Ba
 
 ## 3. Hasil Evaluasi Final (Mode Full, identik skrip skripsi)
 
+Sumber angka: `eval_results/NB_XGB_PURE.csv` dan `eval_results/NB_XGB_MIX_IMPROVED.csv`.
+Nilai di bawah adalah **nilai beku** yang tertulis di skripsi; jangan diubah.
+Lihat `docs/AUDIT_V2_2026-12-14.md` untuk catatan validitas (duplikat adaptasi,
+konfounding M1 vs M2) dan `docs/AUDIT_PENUH_2026-12-14.md` untuk audit lengkap.
+
 ### Metode 1 — Tanpa Domain Adaptation
 
 | Model       | Akurasi | Presisi | Recall | F1-Score | Threshold |
 | ----------- | ------- | ------- | ------ | -------- | --------- |
-| Naive Bayes | ~51.5%  | 53.58%  | 51.5%  | 43.26%   | ~0.66     |
-| XGBoost     | ~48%    | 47.87%  | 48%    | 47.19%   | ~0.59     |
+| Naive Bayes | 51.50%  | 53.58%  | 51.50% | 43.26%   | 0.42      |
+| XGBoost     | 48.20%  | 48.15%  | 48.20% | 47.87%   | 0.73      |
 
 ### Metode 2 — Domain Adaptation 30% (Final)
 
 | Model       | Akurasi | Presisi | Recall | F1-Score | Threshold |
 | ----------- | ------- | ------- | ------ | -------- | --------- |
-| Naive Bayes | **77%** | 81.4%   | 77%    | 76.17%   | 0.51      |
-| XGBoost     | **93%** | 93.08%  | 93%    | **93%**  | 0.64      |
+| Naive Bayes | **77.00%** | 81.40% | 77.00% | 76.17% | 0.51  |
+| XGBoost     | **93.00%** | 93.08% | 93.00% | 93.00% | 0.64  |
 
 **Confusion Matrix XGBoost (Metode 2):** TN=333, FP=17, FN=32, TP=318
 **Config:** Train=5.728 email | Adapt=300 (30%) | Test=700 | GPU CUDA RTX 3050
 
-**Eksperimen Rasio Adaptasi (dari riwayat web app):**
+**Eksperimen Rasio Adaptasi (dari `eval_results/NB_XGB_ADAPT_RATIO_EXPERIMENT.csv`):**
 
+- 10% → XGB M2: 83.00%
 - 20% → XGB M2: 91.38%
-- 30% → XGB M2: **93%** (dipakai di skripsi)
-- 40% → XGB M2: 93.5%
-- 50% → XGB M2: 93%
+- 30% → XGB M2: **93.00%** (dipakai di skripsi)
+- 40% → XGB M2: 93.50%
+
+Catatan: angka 50% pernah tercatat di `experiment_history.json` web app, tetapi
+tidak ada di CSV eksperimen resmi; jangan dikutip tanpa rerun. Keempat rasio
+memakai ukuran test berbeda (900/800/700/600), sehingga trennya tidak
+sebanding langsung.
+
+### Koreksi v2 (hasil uji langsung, 14 Des 2026)
+
+Angka di atas tetap sah sebagai **hasil run skripsi**, tetapi bukan estimasi
+generalisasi yang bersih. Uji ulang pada test yang di-dedup dan group-disjoint
+(`experiments/run_v2_ablation.py`, `eval_results/v2/ablation.json`):
+
+| Konfigurasi | CNB | XGB |
+|---|---|---|
+| Metode 1 persis (test bersih) | 56,56% | 49,59% |
+| + adaptasi 15% bobot 8x | 58,40% | 90,98% |
+| + paket konfigurasi M2 | 58,61% | 87,70% |
+| + threshold dari validasi target | **72,54%** | **92,01%** |
+
+Uji paling ketat (klaster near-duplicate, satu wakil per klaster, test bebas
+paraphrase, n=410): Metode 1 XGB 50,00%, konfigurasi terbaik 84,63%
+(CI 80,82–87,80; McNemar p=8,2e-29), CNB 75,37%. Jadi rentang estimasi yang
+bisa dipertanggungjawabkan adalah **84,63%–92,01%**, bukan 93,00%.
+
+Bukti kunci: 112 dari 700 baris test Metode 2 adalah salinan persis data
+adaptasi; pada baris itu akurasi 100,00%, pada 588 baris bersih 91,67%.
+Recall spam pada 625 spam yang belum pernah dipakai model = 91,2% (M2) vs
+55,6% (M1), sehingga efek adaptasi tetap nyata. Rincian: `docs/AUDIT_V2_2026-12-14.md`.
 
 ---
 
@@ -53,17 +86,24 @@ Skripsi membandingkan **2 metode** klasifikasi spam email menggunakan **Naive Ba
 
 | File                          | Keterangan                                   | Jumlah       |
 | ----------------------------- | -------------------------------------------- | ------------ |
-| `emails.csv`                  | Dataset training utama (Kaggle, era 2000-an) | 5.728 email  |
-| `data_test_berlabel_awal.csv` | Dataset test email pribadi modern (sep=`;`)  | 2.500 email  |
+| `data/emails.csv`             | Dataset training utama (Kaggle, era 2000-an) | 5.728 email  |
+| `data/data_test_berlabel_awal.csv` | Dataset test email pribadi (sep=`;`)     | 2.500 baris / 2.095 teks unik |
 | `data/enron_spam_data.csv`    | Dataset tambahan (tidak dipakai di final)    | 33.716 email |
-| `data/Phishing_Email.csv`     | Dataset tambahan (untuk uji web app)         | 18.650 email |
+| `DATA/DATA EMAIL/data_test_pribadi.csv` | Sumber mentah HTML (di luar repo)   | 10.705 baris, label kosong |
 
-**Balancing test set:** 500 Non-Spam + 500 Spam = 1.000 email
+**Balancing test set:** 500 Non-Spam + 500 Spam = 1.000 email. Penting: hanya
+ada **348 teks non-spam unik** di pool, sehingga 152 baris "non-spam" adalah
+duplikat. Klaim 500 email non-spam yang berbeda tidak didukung data.
 **Label kolom:** `emails.csv` → `text`, `spam` (0/1) | `data_test_berlabel_awal.csv` → `Text`, `Label` (0/1, sep=`;`)
 
 ---
 
 ## 5. Pipeline ML (Identik Kedua Skrip)
+
+> Catatan audit: klaim "identik" hanya benar untuk **Metode 1**. Metode 2 tidak
+> identik dengan Metode 1 — ia mengubah hyperparameter XGB, alpha NB, bobot NB,
+> fitur char, daftar keyword, dan rentang threshold sekaligus. Lihat
+> `docs/AUDIT_V2_2026-12-14.md` §5.
 
 ### Preprocessing
 
@@ -77,6 +117,7 @@ lowercase → urltoken → emailtoken → pricetoken → longnum → numtoken �
 
 - Word: unigram+bigram, max_features=20.000, min_df=2, max_df=0.85, sublinear_tf=True
 - Char: char_wb, ngram(3,5), max_features=8.000, min_df=3, max_df=0.90
+  (khusus Metode 2; Metode 1 memakai 10.000 / min_df=2)
 
 **B. Fitur Struktural (13 fitur)**
 
@@ -94,11 +135,15 @@ lowercase → urltoken → emailtoken → pricetoken → longnum → numtoken �
 12. Panjang dalam kata normalized (min(n_words/500, 1.0))
 13. Deteksi platform legitimate binary (Facebook, Google, GitHub, dll)
 
-**C. Keyword Spam (35 fitur binary)**
+**C. Keyword Spam (35 fitur binary, khusus Metode 2)**
 urgent, immediately, free, offer, winner, won, guarantee, bonus, prize, cash,
 congratulations, selected, limited, exclusive, deal, discount, save, earn, income,
 money, profit, investment, million, percent, risk, verify, account, password, bank,
 credit, loan, pharmacy, pills, medication, weight, diet, click, unsubscribe
+
+Metode 1 memakai 44 entri (termasuk frasa `buy now`, `order now`, `act now`,
+`click here`, `this is not spam`, `you have been selected`); Metode 2 membuang
+frasa dan menambah `risk`. Karena itu total fitur berbeda (lihat di bawah).
 
 **D. SelectKBest Chi-Square (untuk NB saja)**
 
@@ -107,7 +152,13 @@ credit, loan, pharmacy, pills, medication, weight, diet, click, unsubscribe
 **Total fitur:**
 
 - NB: 12.000 (setelah SelectKBest)
-- XGB: ~28.051 (20k word + 8k char + 51 struktural/keyword)
+- XGB Metode 2: 28.051 (20k word + 8k char + 51 struktural/keyword)
+- XGB Metode 1: 30.057 (20k word + 10k char + 57 struktural/keyword)
+
+**Catatan fitur HTML:** kedua dataset beku tidak mengandung satu tag HTML pun
+(0/5.728 dan 0/2.500), sehingga fitur `html_tags` konstan nol saat training.
+Fitur itu hanya bisa menyala untuk input HTML mentah di web app, di luar
+distribusi training. Pertimbangkan membuangnya atau melatih pada data ber-HTML.
 
 ### Hyperparameter XGBoost Metode 2
 
@@ -117,6 +168,23 @@ scale_pos_weight=ratio, subsample=0.75, colsample_bytree=0.6,
 gamma=0.5, reg_alpha=0.1, reg_lambda=2.0, min_child_weight=5,
 tree_method='hist', device='cuda', early_stopping_rounds=80
 ```
+
+### Hyperparameter XGBoost Metode 1
+
+```python
+n_estimators=2000, learning_rate=0.03, max_depth=7,
+scale_pos_weight=ratio, subsample=0.8, colsample_bytree=0.7,
+gamma=0.3, reg_alpha=0.05, reg_lambda=1.0, min_child_weight=3,
+tree_method='hist', device='cuda', early_stopping_rounds=60
+```
+
+### Rentang threshold dinamis
+
+- Metode 1: 0,10–0,95 (`NB_XGB_PURE.py:265`)
+- Metode 2: 0,15–0,85 (`NB_XGB_MIX_IMPROVED.py:236`)
+
+Web app kini memakai konstanta `THRESHOLD_RANGE_M1` / `THRESHOLD_RANGE_M2` di
+`web_app/_shared.py` agar tidak drift lagi.
 
 ---
 

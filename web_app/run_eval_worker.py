@@ -31,6 +31,18 @@ def main():
     import pandas as pd
     from evaluator import (run_metode1, run_metode2,
                             detect_columns, normalize_labels, balance_dataset)
+
+    def read_csv_reported(path):
+        """Baca CSV dan LAPORKAN baris yang dibuang, bukan membuang senyap."""
+        skipped = {'n': 0}
+
+        def _bad(_line):
+            skipped['n'] += 1
+            return None
+
+        df = pd.read_csv(path, sep=None, engine='python', on_bad_lines=_bad)
+        return df, skipped['n']
+
     def sanitize(obj):
         import math
         if isinstance(obj, float):
@@ -47,10 +59,14 @@ def main():
         prog_file.flush()
 
     try:
+        skipped_rows = 0
         # ── LOAD DATA TRAINING ──
         if inp.get('train_csv_path'):
             cb('Memvalidasi CSV training yang di-upload...')
-            df_train = pd.read_csv(inp['train_csv_path'], sep=None, engine='python', on_bad_lines='skip')
+            df_train, skipped = read_csv_reported(inp['train_csv_path'])
+            skipped_rows += skipped
+            if skipped:
+                cb(f'[!] {skipped} baris training tidak valid dan dibuang.')
             tc, lc = detect_columns(df_train)
             df_train = df_train.rename(columns={tc: 'Text', lc: 'Label'})
             df_train['Text']  = df_train['Text'].fillna('').astype(str)
@@ -61,7 +77,10 @@ def main():
             if not os.path.exists(train_csv):
                 raise FileNotFoundError("File emails.csv tidak ditemukan.")
             cb('Memuat data training default (data/emails.csv)...')
-            df_train = pd.read_csv(train_csv, sep=None, engine='python', on_bad_lines='skip')
+            df_train, skipped = read_csv_reported(train_csv)
+            skipped_rows += skipped
+            if skipped:
+                cb(f'[!] {skipped} baris training bawaan dibuang.')
             df_train = df_train.rename(columns={'spam': 'Label', 'text': 'Text'})
             df_train = df_train.dropna(subset=['Text', 'Label'])
             df_train['Text']  = df_train['Text'].fillna('').astype(str)
@@ -81,7 +100,10 @@ def main():
 
         # ── LOAD DATA TEST ──
         cb('Memvalidasi CSV test...')
-        df_test = pd.read_csv(inp['test_csv_path'], sep=None, engine='python', on_bad_lines='skip')
+        df_test, skipped = read_csv_reported(inp['test_csv_path'])
+        skipped_rows += skipped
+        if skipped:
+            cb(f'[!] {skipped} baris test tidak valid dan dibuang.')
         tc, lc  = detect_columns(df_test)
         df_test = df_test.rename(columns={tc: 'Text', lc: 'Label'})
         df_test['Text']  = df_test['Text'].fillna('').astype(str)
@@ -90,6 +112,14 @@ def main():
         raw_ns = int((df_test['Label'] == 0).sum())
         raw_sp = int((df_test['Label'] == 1).sum())
         cb(f'Data test (mentah): {len(df_test):,} email (Non-Spam={raw_ns}, Spam={raw_sp})')
+
+        # Deteksi duplikat teks: duplikat antar train/adapt/test adalah sumber
+        # optimisme palsu (temuan audit 2026-12-14). Laporkan, jangan diam.
+        _norm = df_test['Text'].str.strip().str.lower()
+        dup_rows = int(_norm.duplicated().sum())
+        if dup_rows:
+            cb(f'[!] {dup_rows} baris test adalah duplikat teks '
+               f'({len(df_test) - dup_rows} teks unik). Metrik bisa terlalu optimistis.')
 
         # ── BALANCING ──
         df_test, used_ns, used_sp = balance_dataset(
@@ -151,6 +181,8 @@ def main():
                        'dataset_info': {
                            'raw_nonspam': raw_ns, 'raw_spam': raw_sp,
                            'used_nonspam': used_ns, 'used_spam': used_sp,
+                           'skipped_rows': skipped_rows,
+                           'duplicate_text_rows': dup_rows,
                        }}), f)
 
     except Exception as e:

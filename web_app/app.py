@@ -67,7 +67,16 @@ def internal_error(e):
 def add_security_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Frame-Options'] = 'SAMEORIGIN'
-    response.headers['X-XSS-Protection'] = '1; mode=block'
+    response.headers['Referrer-Policy'] = 'same-origin'
+    response.headers['Content-Security-Policy'] = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com; "
+        "img-src 'self' data:; "
+        "connect-src 'self'; "
+        "frame-ancestors 'self'"
+    )
     if request.path.startswith('/static/'):
         response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
         response.headers['Pragma'] = 'no-cache'
@@ -270,6 +279,9 @@ def get_pipeline():
 # ──────────────────────────────────────────
 jobs: dict      = {}        # job_id → {status, progress_linesread, job_dir, proc}
 jobs_lock       = threading.Lock()
+# Satu job training pada satu waktu: dua job penuh bersamaan berebut VRAM
+# dan dapat memicu fallback CPU yang mengubah hasil secara senyap.
+gpu_slot        = threading.Semaphore(1)
 JOBS_TEMP_DIR   = os.path.join(tempfile.gettempdir(), 'spam_eval_jobs')
 os.makedirs(JOBS_TEMP_DIR, exist_ok=True)
 
@@ -323,11 +335,14 @@ def _monitor_job(job_id: str):
             import time as _time
 
             # ── Cek Heartbeat Timeout (jika browser di close) ──
+            # 10 detik terlalu agresif: tab yang di-throttle browser bisa
+            # mematikan training yang sah. Default 180 detik, bisa diatur.
+            heartbeat_timeout = float(os.environ.get('JOB_HEARTBEAT_TIMEOUT', '180'))
             with jobs_lock:
                 last_ping = jobs[job_id].get('last_ping', _time.time())
                 status = jobs[job_id].get('status')
                 
-            if status == 'running' and _time.time() - last_ping > 10:
+            if status == 'running' and _time.time() - last_ping > heartbeat_timeout:
                 with jobs_lock:
                     jobs[job_id]['cancelled'] = True
                 try:
@@ -440,13 +455,8 @@ def _monitor_job(job_id: str):
                                 jobs[job_id]['status'] = 'error'
                                 jobs[job_id]['error']  = f'Gagal parse result: {e}'
                 else:
-                    # result.json belum ada — coba baca stderr
+                    # result.json belum ada — stderr sudah diarahkan ke DEVNULL
                     stderr_out = ''
-                    try:
-                        stderr_bytes = proc.stderr.read()
-                        stderr_out   = stderr_bytes.decode('utf-8', errors='replace')[:500] if stderr_bytes else ''
-                    except Exception:
-                        pass
 
                     # Cek apakah memang sengaja di-cancel
                     with jobs_lock:
@@ -553,6 +563,11 @@ def _monitor_job(job_id: str):
                 proc.wait(timeout=5)
             except Exception:
                 pass
+        # Lepas slot GPU agar evaluasi berikutnya bisa jalan
+        try:
+            gpu_slot.release()
+        except Exception:
+            pass
 
 
 # ──────────────────────────────────────────
@@ -584,8 +599,9 @@ def predict():
         pl     = get_pipeline()
         result = pl.predict(email_text)
         return jsonify(result)
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except Exception:
+        app.logger.exception('prediksi gagal')
+        return jsonify({'error': 'Gagal memproses prediksi. Cek log server.'}), 500
 
 
 @app.route('/status')
@@ -635,6 +651,19 @@ def evaluate():
 
     if not run_m1 and not run_m2:
         return jsonify({'error': 'Pilih minimal satu metode.'}), 400
+
+    # Validasi parameter agar tidak ada nilai mustahil/DoS
+    if not (0.05 <= adapt_frac <= 0.90):
+        return jsonify({'error': 'adapt_frac harus di antara 0.05 dan 0.90.'}), 400
+    if not (0.1 <= adapt_weight <= 100.0):
+        return jsonify({'error': 'adapt_weight harus di antara 0.1 dan 100.'}), 400
+    if preset not in ('fast', 'full'):
+        return jsonify({'error': "preset harus 'fast' atau 'full'."}), 400
+    for name, val in (('n_nonspam', n_nonspam), ('n_spam', n_spam_val),
+                      ('n_train_nonspam', n_train_nonspam),
+                      ('n_train_spam', n_train_spam)):
+        if val < 0 or val > 1_000_000:
+            return jsonify({'error': f'{name} tidak valid.'}), 400
 
     # Buat direktori temporer untuk job ini
     job_id  = str(uuid.uuid4())
@@ -692,14 +721,25 @@ def evaluate():
     with open(os.path.join(job_dir, 'input.json'), 'w') as f:
         json.dump(inp, f)
 
-    # Jalankan worker sebagai subprocess (berjalan di main thread-nya sendiri)
-    proc = subprocess.Popen(
-        [PYTHON_EXE, WORKER, job_dir],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        cwd=WORKER_CWD,
-        close_fds=True, # Mencegah worker inherit socket dari Waitress
-    )
+    # Jalankan worker sebagai subprocess (berjalan di main thread-nya sendiri).
+    # Semaphore GPU diambil di sini dan dilepas oleh _monitor_job saat selesai.
+    if not gpu_slot.acquire(blocking=False):
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return jsonify({'error': 'Masih ada evaluasi yang berjalan. '
+                                 'Tunggu hingga selesai atau batalkan dulu.'}), 429
+    try:
+        proc = subprocess.Popen(
+            [PYTHON_EXE, WORKER, job_dir],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,  # jangan PIPE: tidak ada yang menguras -> deadlock
+            cwd=WORKER_CWD,
+            close_fds=True, # Mencegah worker inherit socket dari Waitress
+        )
+    except Exception:
+        gpu_slot.release()
+        shutil.rmtree(job_dir, ignore_errors=True)
+        app.logger.exception('gagal menjalankan worker')
+        return jsonify({'error': 'Gagal menjalankan proses evaluasi.'}), 500
 
     with jobs_lock:
         jobs[job_id] = {
@@ -763,9 +803,9 @@ def predict_job():
             pass
         result = predict_single_from_job(email_text, job_models)
         return jsonify(result)
-    except Exception as e:
-        import traceback
-        return jsonify({'error': str(e), 'detail': traceback.format_exc()[-300:]}), 500
+    except Exception:
+        app.logger.exception('prediksi dari job gagal')
+        return jsonify({'error': 'Gagal memproses prediksi dari model job. Cek log server.'}), 500
 
 
 # ---- Cek model apa saja yang tersedia untuk job ----
@@ -1008,6 +1048,12 @@ def job_status(job_id):
 
 
 if __name__ == '__main__':
+    # Bind default hanya ke loopback. Membuka ke jaringan/Internet harus
+    # eksplisit lewat env, karena app ini tidak punya autentikasi.
+    HOST = os.environ.get('SPAM_APP_HOST', '127.0.0.1')
+    PORT = int(os.environ.get('SPAM_APP_PORT', '5000'))
+    ENABLE_NGROK = os.environ.get('SPAM_ENABLE_NGROK', '0') == '1'
+
     # Deteksi IP jaringan lokal untuk akses dari perangkat lain
     import socket
     _local_ip = '127.0.0.1'
@@ -1056,12 +1102,19 @@ if __name__ == '__main__':
     print("  Mode Teks  : prediksi satu email")
     print("  Mode CSV   : evaluasi batch (subprocess, CUDA-safe)")
     print("=" * 60)
-    print(f"\n  Lokal    : http://localhost:5000")
-    print(f"  Jaringan : http://{_local_ip}:5000")
+    print(f"\n  Lokal    : http://127.0.0.1:{PORT}")
+    if HOST == '0.0.0.0':
+        print(f"  Jaringan : http://{_local_ip}:{PORT}")
+        print("  [!] Server terbuka ke jaringan TANPA autentikasi.")
+    else:
+        print("  Jaringan : nonaktif (set SPAM_APP_HOST=0.0.0.0 untuk membuka)")
 
-    # Jalankan ngrok di background thread
-    _ngrok_thread = threading.Thread(target=_start_ngrok, daemon=True)
-    _ngrok_thread.start()
+    # Ngrok hanya jika diminta eksplisit: tunnel publik tanpa auth = risiko.
+    if ENABLE_NGROK:
+        _ngrok_thread = threading.Thread(target=_start_ngrok, daemon=True)
+        _ngrok_thread.start()
+    else:
+        print("  Publik   : nonaktif (set SPAM_ENABLE_NGROK=1 untuk tunnel ngrok)")
 
     print( "  Model dimuat di background — halaman langsung bisa diakses")
     print( "  Menjalankan server via Waitress (Production WSGI)...\n")
@@ -1069,7 +1122,7 @@ if __name__ == '__main__':
     # Biarkan Waitress handle KeyboardInterrupt (CTRL+C) secara natural
     # agar socket tertutup dengan bersih, alih-alih di-os._exit(0) paksa.
     try:
-        serve(app, host='0.0.0.0', port=5000, threads=4,
+        serve(app, host=HOST, port=PORT, threads=4,
               channel_timeout=120, recv_bytes=65536)
     finally:
         # Matikan ngrok saat server berhenti

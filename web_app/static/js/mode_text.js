@@ -97,7 +97,7 @@ async function analyzeText() {
     
     if (res.status === 429) {
       const data = await res.json();
-      showToast('error', data.error || 'Terlalu banyak request. Tunggu sebentar.');
+      showToast(data.error || 'Terlalu banyak request. Tunggu sebentar.', 'error');
       throw new Error(data.error || 'Rate limit tercapai.');
     }
     

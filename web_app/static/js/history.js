@@ -898,7 +898,7 @@ async function startEval() {
     
     if (res.status === 429) {
       const data = await res.json();
-      showToast('error', data.error || 'Terlalu banyak request. Tunggu sebentar.');
+      showToast(data.error || 'Terlalu banyak request. Tunggu sebentar.', 'error');
       throw new Error(data.error || 'Rate limit tercapai.');
     }
     
@@ -925,7 +925,8 @@ function showToast(msg, type = 'info') {
   if (!container) return;
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
-  toast.innerHTML = msg;
+  // textContent, bukan innerHTML: pesan error bisa memuat teks dari server.
+  toast.textContent = msg;
   container.appendChild(toast);
   setTimeout(() => {
     toast.classList.add('hide');
