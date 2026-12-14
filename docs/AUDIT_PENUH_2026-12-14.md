@@ -1,6 +1,10 @@
 # Audit Penuh Proyek Skripsi Spam Email — 2026-12-14
 
-> **Status:** audit ini adalah baseline read-only. Hasil uji langsung (ablasi GPU,
+> **Status publikasi.** Artikel dan naskah sudah terbit; audit ini tidak
+> mengubahnya. Semua temuan bersifat pasca-terbit dan hanya memengaruhi kode,
+> test, serta dokumentasi repo.
+>
+> **Status audit:** baseline read-only. Hasil uji langsung (ablasi GPU,
 > dekomposisi kebocoran, validasi eksternal) dan seluruh perbaikan kode ada di
 > [`docs/AUDIT_V2_2026-12-14.md`](AUDIT_V2_2026-12-14.md). Bila keduanya berbeda,
 > dokumen v2 yang berlaku karena berbasis eksekusi.

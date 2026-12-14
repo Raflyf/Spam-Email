@@ -73,7 +73,7 @@ eksternal, koreksi angka):
 
 - [`docs/AUDIT_V2_2026-12-14.md`](docs/AUDIT_V2_2026-12-14.md) — hasil uji langsung + perbaikan
 - [`docs/AUDIT_PENUH_2026-12-14.md`](docs/AUDIT_PENUH_2026-12-14.md) — audit baseline (read-only)
-- [`docs/ERRATA_JURNAL_BETRIK.md`](docs/ERRATA_JURNAL_BETRIK.md) — koreksi kalimat metode di naskah jurnal (angka hasil tidak berubah) 
+- [`docs/ERRATA_JURNAL_BETRIK.md`](docs/ERRATA_JURNAL_BETRIK.md) — catatan pasca-terbit untuk revisi berikutnya (artikel terbit tidak diubah) 
 
 ## ⚙ Teknologi
 

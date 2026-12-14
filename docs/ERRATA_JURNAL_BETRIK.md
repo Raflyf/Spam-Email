@@ -1,5 +1,11 @@
 # Errata Naskah Jurnal BETRIK — 2026-12-14
 
+> **Bukan errata resmi jurnal.** Artikel yang sudah terbit **tidak diubah**.
+> Dokumen ini adalah catatan pasca-terbit untuk dua tujuan: (a) transparansi
+> repo kode, dan (b) bahan revisi/corrigendum berikutnya **bila penulis
+> memilih**. Angka hasil terbit tetap sah dan reproducible; yang didata di sini
+> hanya deskripsi parameter metode.
+
 Dokumen ini mendata kalimat metode di `jurnal_betrik_overleaf.tex` yang **tidak
 sama** dengan kode yang benar-benar dieksekusi. Semua klaim di bawah diperiksa
 langsung dari file beku (`ml_scripts/NB_XGB_PURE.py`,
@@ -77,7 +83,10 @@ Threshold tersimpan di `models/webapp_models/thresholds.joblib` (0,51 untuk M1
 dan 0,64 untuk M2) berada di dalam kedua rentang, sehingga angka terbit tidak
 berubah; yang salah hanya deskripsi rentangnya.
 
-## Teks pengganti yang disarankan (siap tempel)
+## Teks untuk revisi/corrigendum berikutnya (bukan untuk menyunting artikel terbit)
+
+Gunakan blok di bawah hanya bila penulis memutuskan menerbitkan revisi atau
+corrigendum. Jangan menyunting PDF/`.tex` yang sudah terbit secara diam-diam.
 
 Ganti paragraf baris 233:
 
@@ -124,5 +133,8 @@ Ganti paragraf baris 240--242:
   tetap sah dan sudah direproduksi ulang oleh `tests/test_parity_artifacts.py`.
 - Errata ini tidak menyentuh klaim generalisasi 93,00%. Itu dibahas terpisah
   dan berbasis eksekusi di `docs/AUDIT_V2_2026-12-14.md`.
-- Naskah `.tex` **tidak** diubah otomatis oleh agen; teks di atas disediakan
-  agar penulis dapat menerapkannya secara sadar ke versi yang dikirim.
+- Naskah `.tex` **tidak** diubah otomatis oleh agen dan artikel terbit tidak
+  disentuh; teks di atas hanya bahan bila penulis memilih jalur revisi resmi.
+- Jalur koreksi resmi adalah corrigendum/erratum ke jurnal. Repo kode tidak
+  dapat menggantikan prosedur itu, dan tidak boleh dipakai untuk menimpa
+  dokumen yang sudah terbit.
