@@ -28,6 +28,10 @@ def main():
     with open(input_path, 'r', encoding='utf-8') as f:
         inp = json.load(f)
 
+    # Default 1 = perilaku lama (model disimpan permanen). Set 0 untuk
+    # evaluasi/demo agar tidak menimpa artefak model yang di-commit.
+    PERSIST_MODELS = os.environ.get('SPAM_PERSIST_JOB_MODELS', '1') == '1'
+
     import pandas as pd
     from evaluator import (run_metode1, run_metode2,
                             detect_columns, normalize_labels, balance_dataset)
@@ -136,18 +140,21 @@ def main():
                 return_models=True, progress_cb=cb)
             cb(f'Model M1 ready: {res1.get("_models") is not None}')
             results['metode1'] = {k: v for k, v in res1.items() if k != '_models'}
-            # Simpan model metode1 ke folder PERMANEN
+            # Simpan model metode1
             if res1.get('_models'):
                 try:
                     import joblib as _jl
-                    saved_dir = os.path.join(_here, 'saved_models')
-                    os.makedirs(saved_dir, exist_ok=True)
-                    model_path = os.path.join(saved_dir, 'models_metode1.joblib')
-                    # Simpan juga di job_dir untuk kompatibilitas endpoint lama
                     job_model_path = os.path.join(job_dir, 'models_metode1.joblib')
-                    _jl.dump(res1['_models'], model_path)
                     _jl.dump(res1['_models'], job_model_path)
-                    cb(f'[OK] Model Metode 1 disimpan permanen')
+                    if PERSIST_MODELS:
+                        saved_dir = os.path.join(_here, 'saved_models')
+                        os.makedirs(saved_dir, exist_ok=True)
+                        model_path = os.path.join(saved_dir, 'models_metode1.joblib')
+                        _jl.dump(res1['_models'], model_path)
+                        cb('[OK] Model Metode 1 disimpan permanen')
+                    else:
+                        cb('[i] Model Metode 1 hanya di folder job '
+                           '(SPAM_PERSIST_JOB_MODELS=0).')
                 except Exception as e:
                     cb(f'✗ Gagal simpan model M1: {e}')
 
@@ -160,17 +167,21 @@ def main():
                 preset=preset, return_models=True, progress_cb=cb)
             cb(f'Model M2 ready: {res2.get("_models") is not None}')
             results['metode2'] = {k: v for k, v in res2.items() if k != '_models'}
-            # Simpan model metode2 ke folder PERMANEN
+            # Simpan model metode2
             if res2.get('_models'):
                 try:
                     import joblib as _jl
-                    saved_dir = os.path.join(_here, 'saved_models')
-                    os.makedirs(saved_dir, exist_ok=True)
-                    model_path = os.path.join(saved_dir, 'models_metode2.joblib')
                     job_model_path = os.path.join(job_dir, 'models_metode2.joblib')
-                    _jl.dump(res2['_models'], model_path)
                     _jl.dump(res2['_models'], job_model_path)
-                    cb(f'[OK] Model Metode 2 disimpan permanen')
+                    if PERSIST_MODELS:
+                        saved_dir = os.path.join(_here, 'saved_models')
+                        os.makedirs(saved_dir, exist_ok=True)
+                        model_path = os.path.join(saved_dir, 'models_metode2.joblib')
+                        _jl.dump(res2['_models'], model_path)
+                        cb('[OK] Model Metode 2 disimpan permanen')
+                    else:
+                        cb('[i] Model Metode 2 hanya di folder job '
+                           '(SPAM_PERSIST_JOB_MODELS=0).')
                 except Exception as e:
                     cb(f'✗ Gagal simpan model M2: {e}')
 

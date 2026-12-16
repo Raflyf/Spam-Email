@@ -40,6 +40,7 @@ Tidak perlu konfigurasi *server* yang rumit! Cukup ikuti langkah berikut untuk m
 | `SPAM_APP_PORT` | `5000` | Port server |
 | `SPAM_ENABLE_NGROK` | `0` | Set `1` untuk tunnel ngrok publik (tanpa autentikasi) |
 | `JOB_HEARTBEAT_TIMEOUT` | `180` | Detik sebelum job dianggap terbengkalai |
+| `SPAM_PERSIST_JOB_MODELS` | `1` | Set `0` saat demo/test agar model di `web_app/saved_models/` tidak tertimpa |
 
 Aplikasi ini **tidak punya autentikasi**. Jangan buka ke Internet kecuali
 untuk demo singkat dan Anda menerima risikonya.
@@ -52,6 +53,12 @@ untuk demo singkat dan Anda menerima risikonya.
 
 Test paritas memuat artefak model tersimpan dan memastikan confusion matrix
 tetap sama dengan angka skripsi (333/17/32/318 dan 201/299/219/281).
+
+Test end-to-end jalur evaluasi web app (dataset sintetis, tidak menimpa model):
+
+```cmd
+.venv\Scripts\python.exe experiments\e2e_webapp_job.py
+```
 
 ### Eksperimen v2 (protokol bersih)
 

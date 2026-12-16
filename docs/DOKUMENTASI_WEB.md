@@ -895,3 +895,5 @@ Angka skripsi tidak diubah; perbaikan menyentuh konsistensi pipeline dan keamana
 | 14 | Validasi parameter | `app.py` | `adapt_frac`, `adapt_weight`, `preset`, dan jumlah sampel divalidasi sebelum job dibuat. |
 | 15 | XSS toast | `static/js/history.js` | `toast.innerHTML` diganti `textContent`; pemanggil `showToast` diperbaiki urutan argumennya. |
 | 16 | Dependensi | `web_app/requirements.txt` | Versi dikunci persis; `sentence-transformers` dan `markitdown` dihapus karena tidak diimpor kode mana pun. |
+| 17 | Persistensi model job | `run_eval_worker.py` | Model selalu disimpan di folder job; penulisan ke `web_app/saved_models/` hanya bila `SPAM_PERSIST_JOB_MODELS=1` (default). Set `0` untuk demo/test agar artefak parity tidak tertimpa. |
+| 18 | Verifikasi end-to-end | `experiments/e2e_webapp_job.py` | Dataset sintetis menjalankan `/evaluate` → worker → progress → result → `/job_models` → semaphore → history. Lulus 16 Des 2026; model tersimpan tidak berubah. |
